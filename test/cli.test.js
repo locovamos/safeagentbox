@@ -7,7 +7,7 @@ const path = require('path');
 const { PassThrough } = require('stream');
 const test = require('node:test');
 const { HELP, main, parseArgs, secretRules } = require('../lib/cli');
-const { STATE_DIR } = require('../lib/compose');
+const { CONFIG_FILE, SECRETS_DIR, STATE_DIR } = require('../lib/compose');
 const { classify } = require('../lib/masks');
 const { IO } = require('../lib/ui');
 const { cleanup, makeTree, strip } = require('./helpers');
@@ -168,4 +168,35 @@ test('sensitive folders are refused before Docker is involved (exit 2)', async (
   const q = pipeIO();
   assert.equal(await main(['-n', '-y', '--net', 'sometimes', '.'], { io: q.io }), 2);
   assert.match(strip(q.text()), /Network mode must be one of/);
+});
+
+test('doctor lists the files in the data folder: config.json and the key files that exist', async () => {
+  const saved = process.env.SAFEAGENTBOX_DOCKER;
+  process.env.SAFEAGENTBOX_DOCKER = path.join(os.tmpdir(), 'sab-no-such-docker'); // the Docker checks fail at once; the file listing is what is tested
+  const doctor = async () => {
+    const p = pipeIO();
+    await main(['doctor'], { io: p.io });
+    return strip(p.text());
+  };
+  try {
+    const none = await doctor();
+    assert.match(none, /Your files\s+\(/);
+    assert.match(none, /config\.json — none \(defaults\)/);
+    assert.match(none, /Claude Code\s+secrets[\\/]claude\.env — none/);
+
+    fs.mkdirSync(SECRETS_DIR, { recursive: true });
+    fs.writeFileSync(CONFIG_FILE, '{}');
+    fs.writeFileSync(path.join(SECRETS_DIR, 'claude.env'), 'ANTHROPIC_API_KEY=fake\n');
+    const some = await doctor();
+    assert.match(some, /OK\s+config\.json/, 'a config.json in the data folder is seen');
+    assert.doesNotMatch(some, /config\.json — none/);
+    assert.match(some, /OK\s+Claude Code\s+secrets[\\/]claude\.env/, 'and so is a key file, named by its place in that folder');
+    assert.match(some, /Kimi Code\s+secrets[\\/]kimi\.env — none/);
+    assert.doesNotMatch(some, /ANTHROPIC_API_KEY/, 'the key itself never shows');
+  } finally {
+    fs.rmSync(SECRETS_DIR, { recursive: true, force: true });
+    fs.rmSync(CONFIG_FILE, { force: true });
+    if (saved === undefined) delete process.env.SAFEAGENTBOX_DOCKER;
+    else process.env.SAFEAGENTBOX_DOCKER = saved;
+  }
 });
