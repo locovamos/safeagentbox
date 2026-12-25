@@ -1,0 +1,5 @@
+# Keep text files as they are on every platform: the launcher's shebang line and
+# the example key files must not gain CR characters in a Windows clone.
+* text=auto eol=lf
+*.png binary
+*.gif binary

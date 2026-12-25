@@ -1,0 +1,54 @@
+{
+  "name": "safeagentbox",
+  "version": "0.1.0",
+  "description": "Run Claude Code, Kimi Code, opencode and pi in a locked-down Docker sandbox, with access to only the folders you pick.",
+  "license": "MIT",
+  "author": "locovamos",
+  "homepage": "https://github.com/locovamos/safeagentbox#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/locovamos/safeagentbox.git"
+  },
+  "bugs": "https://github.com/locovamos/safeagentbox/issues",
+  "keywords": [
+    "agent-sandbox",
+    "ai-agent",
+    "claude-code",
+    "cli",
+    "coding-agent",
+    "docker",
+    "isolation",
+    "kimi-code",
+    "opencode",
+    "pi",
+    "prompt-injection",
+    "sandbox",
+    "security"
+  ],
+  "bin": {
+    "safeagentbox": "bin/safeagentbox.js"
+  },
+  "main": "lib/cli.js",
+  "files": [
+    "bin/",
+    "lib/",
+    "docs/screenshots/",
+    "docker-compose.yml",
+    "Dockerfile",
+    ".dockerignore",
+    "egress/",
+    "secrets/README.md",
+    "secrets/*.env.example",
+    "config.example.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node bin/safeagentbox.js",
+    "test": "node --test --require ./test/setup.js test/cli.test.js test/compose.test.js test/masks.test.js test/paths.test.js test/ui.test.js test/winpty.test.js",
+    "prepublishOnly": "node scripts/check-pack.js"
+  }
+}

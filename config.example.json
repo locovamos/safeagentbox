@@ -1,0 +1,9 @@
+{
+  "_comment": "Copy to config.json to change defaults. Everything is optional.",
+  "defaultAgent": "claude",
+  "network": "full",
+  "resources": "standard",
+  "bookmarks": ["D:\\code", "C:\\Users\\you\\source\\repos"],
+  "_maskPatterns": "Extra rules for files hidden inside mounted folders, on top of the built-in list. They apply to every run; --hide and --keep change one run. A name matches at any depth, a slash anchors to the mounted folder, * and ** are wildcards, a leading ! means 'not a secret'. Example: [\"*.kdbx\", \"deploy/*.json\", \"!config/localhost.env\"]",
+  "maskPatterns": []
+}

@@ -1,0 +1,67 @@
+# =============================================================================
+#  safeagentbox egress allowlist — used only with --net allowlist
+#
+#  One domain per line. A leading dot means "this domain AND all its
+#  subdomains"; no dot means that exact host only. Lines starting with # are
+#  comments. Changes take effect on the next sandboxed run (no rebuild).
+#
+#  This is the complete list of places a sandboxed agent can talk to. Add your
+#  own model provider or internal service here; remove anything you don't use.
+#  Domains are matched on the name the client asks for (CONNECT host / Host
+#  header), so IP-literal connections are always denied.
+# =============================================================================
+
+# --- Claude Code -------------------------------------------------------------
+.anthropic.com
+.claude.com
+.claude.ai
+
+# --- Kimi Code ---------------------------------------------------------------
+.kimi.com
+.moonshot.cn
+.moonshot.ai
+
+# --- opencode ----------------------------------------------------------------
+opencode.ai
+models.dev
+
+# --- Model providers (used by pi, opencode and friends) ----------------------
+.openai.com
+.googleapis.com
+.openrouter.ai
+.groq.com
+.deepseek.com
+.mistral.ai
+.x.ai
+.cerebras.ai
+.z.ai
+.zhipuai.cn
+.bigmodel.cn
+.minimaxi.com
+.minimax.io
+.together.ai
+.fireworks.ai
+.perplexity.ai
+.moonshot.cn
+
+# =============================================================================
+#  OPTIONAL DEV EGRESS
+#  Coding agents frequently need to install dependencies or fetch sources.
+#  These lines enable that — and also mean an agent could push code from your
+#  mounted folders to these hosts if it finds credentials there. For a strict
+#  "model APIs only" sandbox, comment everything below this line out.
+# =============================================================================
+
+# --- Package registries ------------------------------------------------------
+.npmjs.org
+.pypi.org
+.pythonhosted.org
+.crates.io
+.golang.org
+.repo1.maven.org
+.rubygems.org
+.nuget.org
+.huggingface.co
+# GitHub (git clone over https, release downloads, raw files)
+.github.com
+.githubusercontent.com

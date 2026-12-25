@@ -1,0 +1,3 @@
+# Only the Dockerfile is needed in the build context.
+*
+!Dockerfile

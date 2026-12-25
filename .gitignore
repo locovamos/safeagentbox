@@ -1,0 +1,15 @@
+# Per-session files (generated), remembered runs, nothing worth keeping.
+state/
+
+# API key files. In a clone they go into secrets/ (elsewhere after "npm install -g").
+# Only the examples and the README are kept.
+secrets/*
+!secrets/*.env.example
+!secrets/README.md
+
+# Your own defaults (bookmarks hold local paths). Never commit it.
+config.json
+
+node_modules/
+*.log
+__pycache__/
