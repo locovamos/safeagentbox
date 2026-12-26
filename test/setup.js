@@ -10,6 +10,9 @@ const path = require('path');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sab-test-data-'));
 process.env.SAFEAGENTBOX_DATA = dir;
+// The first screen asks Docker which agents have a saved login. Tests never
+// talk to the real daemon: every Docker call fails at once instead.
+process.env.SAFEAGENTBOX_DOCKER = path.join(dir, 'no-such-docker');
 process.on('exit', () => {
   try {
     fs.rmSync(dir, { recursive: true, force: true });

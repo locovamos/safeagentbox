@@ -1,6 +1,6 @@
 {
   "name": "safeagentbox",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Run Claude Code, Kimi Code, opencode and pi in a locked-down Docker sandbox, with access to only the folders you pick.",
   "license": "MIT",
   "author": "locovamos",
@@ -28,7 +28,9 @@
     "pi",
     "prompt-injection",
     "sandbox",
-    "security"
+    "secret-detection",
+    "security",
+    "terminal-ui"
   ],
   "bin": {
     "safeagentbox": "bin/safeagentbox.js"

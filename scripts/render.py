@@ -1,15 +1,16 @@
 """Turns the screens captured by scripts/screenshots.js into pictures.
 
-Usage: python scripts/render.py <folder with screens.json and story.json> <output folder>
+Usage: python scripts/render.py <folder with screens.json and story-*.json> <output folder>
 
 The frames are what the launcher really wrote to the terminal, escape codes
 included. They are drawn the way Windows Terminal shows them by default: the
 Cascadia Mono font on the "Campbell" colour scheme, inside a plain window.
 
   screens.json  single screens      -> <name>.png  (for the README)
-  story.json    screens in sequence -> demo.gif    (one whole run, animated)
+  story-*.json  screens in sequence -> <name>.gif  (one whole run, animated)
 """
 
+import glob
 import json
 import os
 import re
@@ -33,7 +34,10 @@ def rgb(value):
 
 
 def color_of(fg, bold, dim):
-    """fg: None (the default foreground) or 0..15; bold also brightens; dim fades into the background."""
+    """fg: None (the default foreground), 0..15, or "grey" (the fixed grey the UI asks for
+    by its 256-colour number); bold also brightens; dim fades into the background."""
+    if fg == "grey":
+        return rgb("#8A8A8A")
     index = (15 if bold else 7) if fg is None else fg + (8 if bold and fg < 8 else 0)
     color = rgb(CAMPBELL[index])
     if dim:
@@ -52,9 +56,15 @@ def parse(frame):
             start = match.end()
             if match.group(2) != "m":
                 continue  # moving or clearing the cursor leaves nothing on screen
-            for code in (match.group(1) or "0").split(";"):
-                code = int(code or 0)
-                if code == 0:
+            codes = (match.group(1) or "0").split(";")
+            at = 0
+            while at < len(codes):
+                code = int(codes[at] or 0)
+                at += 1
+                if code == 38 and codes[at : at + 1] == ["5"]:  # a 256-colour foreground: 38;5;N
+                    fg, dim = ("grey" if codes[at + 1 : at + 2] == ["245"] else None), False
+                    at += 2
+                elif code == 0:
                     fg, bold, dim = None, False, False
                 elif code == 1:
                     bold = True
@@ -161,11 +171,12 @@ def over(picture, background):
     return Image.alpha_composite(base, picture.convert("RGBA")).convert("RGB")
 
 
-def animation(folder, output, font_file):
-    """story.json as one looping GIF: a single terminal window in which the screens change,
-    as in a real session. The format has 256 colours and one see-through colour, so the text
-    is smaller than in the stills and only the corners outside the window are clear."""
-    with open(os.path.join(folder, "story.json"), encoding="utf-8") as handle:
+def animation(folder, output, font_file, story_file):
+    """A story (story-*.json) as one looping GIF: a single terminal window in which the screens
+    change, as in a real session. The format has 256 colours and one see-through colour, so the
+    text is smaller than in the stills and only the corners outside the window are clear."""
+    name = os.path.basename(story_file)[len("story-") : -len(".json")]  # story-demo.json -> demo
+    with open(story_file, encoding="utf-8") as handle:
         story = json.load(handle)
     screens = []
     for step in story:
@@ -196,7 +207,7 @@ def animation(folder, output, font_file):
         else:
             stored.append([picture, step["ms"], frame])
 
-    target = os.path.join(output, "demo.gif")
+    target = os.path.join(output, f"{name}.gif")
     stored[0][0].save(
         target,
         save_all=True,
@@ -220,10 +231,10 @@ def animation(folder, output, font_file):
             off += difference.point(lambda value: 255 if value > 32 else 0).histogram()[255]
     pixels = frames[0].width * frames[0].height * len(stored)
     if len(shown) != len(stored) or off > pixels // 1000:
-        raise SystemExit(f"demo.gif does not show what was drawn: {len(shown)} of {len(stored)} frames, {off} of {pixels} pixels off by more than 32/255.")
+        raise SystemExit(f"{name}.gif does not show what was drawn: {len(shown)} of {len(stored)} frames, {off} of {pixels} pixels off by more than 32/255.")
 
     seconds = sum(step["ms"] for step in story) / 1000
-    yield f"  demo.gif  {frames[0].width}x{frames[0].height}, {len(story)} screens, {seconds:.0f} s, {os.path.getsize(target) // 1024} KB  ({off} of {pixels} pixels off by more than 32/255)"
+    yield f"  {name}.gif  {frames[0].width}x{frames[0].height}, {len(story)} screens, {seconds:.0f} s, {os.path.getsize(target) // 1024} KB  ({off} of {pixels} pixels off by more than 32/255)"
 
 
 def main():
@@ -234,8 +245,8 @@ def main():
     os.makedirs(output, exist_ok=True)
     for line in stills(folder, output, font_file):
         print(line)
-    if os.path.exists(os.path.join(folder, "story.json")):
-        for line in animation(folder, output, font_file):
+    for story_file in sorted(glob.glob(os.path.join(folder, "story-*.json"))):
+        for line in animation(folder, output, font_file, story_file):
             print(line)
 
 
