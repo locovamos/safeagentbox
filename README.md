@@ -463,32 +463,6 @@ More ways to adapt it:
 | You changed `Dockerfile` or `docker-compose.yml` | Run `safeagentbox build` |
 | `config.json` or a key file is not picked up | It has to be in the folder `safeagentbox doctor` prints under **Your files** |
 
-## Development
-
-```sh
-npm test
-```
-
-The suite uses Node's built-in test runner and has no dependencies.
-It covers path handling and guardrails, session generation, the secret-file rules and scan, the command line, and the interactive screens driven by scripted keypresses.
-
-Two scripts for the package itself:
-
-```sh
-node scripts/check-pack.js      # what npm would ship: lists the files, and refuses key files, config.json and state
-node scripts/screenshots.js     # redraws the pictures in docs/screenshots from the real screens (needs Python 3 with Pillow)
-```
-
-The pictures are not made by hand: the script drives the launcher on a scripted terminal, the way the tests do, keeps every screen as it was drawn, and renders it with the Windows Terminal font. So they cannot drift from the interface.
-
-The code is plain CommonJS with no build step:
-
-- `bin/safeagentbox.js` is the entry point.
-- `lib/` holds the launcher's modules (see [Project layout](#project-layout)).
-- `test/` mirrors them, one file per module.
-
-Adding an agent takes more than a line: an entry in `lib/agents.js`, a service in `docker-compose.yml`, the package in the `Dockerfile` and an example key file in `secrets/`.
-
 ## Project layout
 
 ```text
