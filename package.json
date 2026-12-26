@@ -1,6 +1,6 @@
 {
   "name": "safeagentbox",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Run Claude Code, Kimi Code, opencode and pi in a locked-down Docker sandbox, with access to only the folders you pick.",
   "license": "MIT",
   "author": "locovamos",
@@ -13,9 +13,14 @@
   "keywords": [
     "agent-sandbox",
     "ai-agent",
+    "ai-coding-agent",
+    "ai-safety",
     "claude-code",
+    "claude-code-sandbox",
     "cli",
     "coding-agent",
+    "coding-agent-sandbox",
+    "container",
     "docker",
     "isolation",
     "kimi-code",

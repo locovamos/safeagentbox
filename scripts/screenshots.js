@@ -46,7 +46,6 @@ make('api-specs/v2/README.md', '');
 // The screens the README also shows on their own, with their window titles.
 const STILLS = {
   'agent-picker': 'pick the agent',
-  'folders-start': 'mark folders',
   folders: 'two folders marked',
   settings: 'review, then start',
   'hidden-files': 'review hidden files',
@@ -96,7 +95,7 @@ const COMMAND = 'safeagentbox';
   await step('1 · pick the agent', 1800, [], 'agent-picker');
   await step('1 · pick the agent', 500, ['down']);
   await step('1 · pick the agent', 450, ['up']);
-  await step('2 · mark folders', 1800, ['enter'], 'folders-start'); // Claude Code: the browser opens on the folder we started from
+  await step('2 · mark folders', 1800, ['enter']); // Claude Code: the browser opens on the folder we started from
   await step('2 · mark folders', 450, ['down']); // api-specs
   await step('2 · mark folders', 1100, ['space']); // marked, writable
   await step('2 · mark folders', 450, ['down']); // myproject
