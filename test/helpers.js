@@ -57,6 +57,20 @@ async function press(term, ...keys) {
   }
 }
 
+/**
+ * Wait until what runs in the background is in: the screen no longer says
+ * that the marked folders are being read (or a rule tested), and it has
+ * redrawn with the result.
+ */
+async function scanned(term, limit = 10000) {
+  const start = Date.now();
+  while (/ooking for secret-looking|Checking what the rules|Testing the rule/.test(strip(term.frame()))) {
+    if (Date.now() - start > limit) throw new Error('the scan of the marked folders did not finish');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  await new Promise((r) => setTimeout(r, 15));
+}
+
 let tmpCounter = 0;
 /** A throwaway directory tree for path and browser tests. */
 function makeTree() {
@@ -84,4 +98,4 @@ function cleanup(dir) {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
-module.exports = { fakeTTY, press, strip, makeTree, cleanup, KEYS };
+module.exports = { fakeTTY, press, scanned, strip, makeTree, cleanup, KEYS };

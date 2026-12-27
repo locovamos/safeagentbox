@@ -7,6 +7,11 @@
 const { spawnSync } = require('child_process');
 const { findWinpty, needsWinpty } = require('../lib/winpty');
 
+// Folder reads (and git, Docker calls) go through a small pool of threads; a
+// few more keep one slow disk from making the others wait. Must be set
+// before anything runs.
+process.env.UV_THREADPOOL_SIZE ||= '8';
+
 const argv = process.argv.slice(2);
 
 if (needsWinpty(argv)) {

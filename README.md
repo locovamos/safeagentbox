@@ -66,7 +66,7 @@ On Windows, run it from PowerShell or Windows Terminal; in Git Bash the launcher
 ## Usage
 
 `safeagentbox` with no options opens three screens.
-`Esc` goes back one step on every screen, and nothing chosen on the way is lost.
+`Esc` (or `Backspace`) goes back one step on every screen, and nothing chosen on the way is lost.
 The pictures are the real screens, from a dry run on a demo folder.
 
 **1. Pick the agent.** `↑` `↓` and `Enter`, or a number key.
@@ -98,6 +98,7 @@ Nothing is mounted until you mark it. Here `myproject` is writable and the start
 | `Ctrl-C` | cancel |
 
 From the first marked folder on, a line says how many secret-looking files the marked folders contain, so you know what the review will be about.
+The marked folders are checked while you browse and while the review is open: the screens come up at once and show the result as soon as it is in, and they are checked again only when the folders or the rules change.
 A folder that would expose too much is refused (see [Security](#security)), and a folder inside a marked one is skipped.
 Repositories are marked `[git]`.
 
@@ -288,6 +289,10 @@ Rules apply in order and the last match wins.
 A `!` in front means "not a secret", and **Keep files visible** writes one when a rule hides a file the agent needs; a file kept for one run stays listed as readable, so the exposure is never silent.
 Each rule shows what it does on your folders (`hides 2 files`, `keeps nothing visible here`), and **Remove a rule** takes one away again, from `config.json` too.
 
+A rule that takes too long on your folders (a regular expression that backtracks badly on long file names, say) cannot freeze the menus: the check runs in a thread of its own and is stopped after a moment.
+The screen then names the rule, so you can make it simpler or find those files by name or by path instead.
+Until the marked folders can be checked, **Start** stays refused: a check that did not finish proves nothing.
+
 ![The hide rules screen: the saved rule under "From config.json, for every run", what it hides here, and the buttons Add a rule, Remove a rule and Back to the settings](docs/screenshots/rules.png)
 
 ### What it does not protect against
@@ -347,6 +352,7 @@ Other keys in the file are kept.
 | A secret-looking file is still readable | It has an unusual name or sits in a skipped folder. Write a rule on **Hide rules**, or `--hide <pattern>` |
 | A rule hides a file the agent needs | Make the file `visible` in **Review hidden files**, write the opposite rule (**Keep files visible**), or `--keep <pattern>` |
 | A saved rule is wrong or no longer wanted | **Hide rules → Remove a rule**; it is taken out of `config.json` too |
+| The review says a rule takes too long, or `Start is refused` | The folders could not be checked to the end. Remove or simplify the rule the screen names (**Hide rules → Remove a rule**), or unmark the folder that cannot be read; **Start** is refused until the check can finish |
 | The same network mode or limits on every run | Set them and press **Save as my defaults** |
 | `git status` shows `.env` as modified inside the sandbox | Expected: a hidden file looks empty. Use `--keep .env` if git must see the real file |
 | A folder "does not exist" after the agent renamed it | It contains a hidden file. Rename it back from the host, or start a new session. Nothing was lost |

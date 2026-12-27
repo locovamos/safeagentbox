@@ -1,6 +1,6 @@
 {
   "name": "safeagentbox",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Run Claude Code, Kimi Code, opencode and pi in a locked-down Docker sandbox, with access to only the folders you pick.",
   "license": "MIT",
   "author": "locovamos",
@@ -55,7 +55,7 @@
   },
   "scripts": {
     "start": "node bin/safeagentbox.js",
-    "test": "node --test --require ./test/setup.js test/cli.test.js test/compose.test.js test/masks.test.js test/paths.test.js test/ui.test.js test/winpty.test.js test/wiring.test.js",
+    "test": "node --test --require ./test/setup.js test/cli.test.js test/freeze.test.js test/compose.test.js test/masks.test.js test/paths.test.js test/ui.test.js test/winpty.test.js test/wiring.test.js",
     "prepublishOnly": "node scripts/check-pack.js"
   }
 }

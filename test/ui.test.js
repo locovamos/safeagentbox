@@ -9,8 +9,8 @@ const { main } = require('../lib/cli');
 const { STATE_DIR } = require('../lib/compose');
 const { TOOL_DIR } = require('../lib/compose');
 const { DEFAULT_PATTERNS, compileRule, compileRules, classify } = require('../lib/masks');
-const { Cancelled, askText, form, hintLines, select } = require('../lib/ui');
-const { cleanup, fakeTTY, makeTree, press, strip } = require('./helpers');
+const { Cancelled, KeyDecoder, askText, form, hintLines, keyId, select } = require('../lib/ui');
+const { cleanup, fakeTTY, makeTree, press, scanned, strip } = require('./helpers');
 
 // These tests drive real key handlers: one wrong key would leave a menu
 // waiting forever, so each test has a time limit.
@@ -387,6 +387,123 @@ it('folder browser: b bookmarks the folder being viewed', async () => {
   }
 });
 
+// ------------------------------------------------------ keys never hang up --
+
+it('keys: a sequence, Esc followed by a key, and two quick Esc presses are told apart', async () => {
+  const seen = [];
+  const d = new KeyDecoder((key) => seen.push(keyId(key)));
+  const settle = () => new Promise((r) => setTimeout(r, 150)); // past the Esc repeat window
+  d.write('\x1b[B\x1bOP\r\x7f \t\x03');
+  assert.deepEqual(seen, ['down', 'f1', 'enter', 'backspace', 'space', 'tab', 'abort'], 'sequences and control keys');
+  await settle();
+  d.write('\x1b'); // a lone Esc: no sequence follows, so it is a key of its own
+  await settle();
+  assert.deepEqual(seen.slice(7), ['escape']);
+  d.write('\x1b'); // …and a key right after it (what Alt-x looks like on paper) is a second press
+  await new Promise((r) => setTimeout(r, 20));
+  d.write('x');
+  assert.deepEqual(seen.slice(8), ['escape', 'x']);
+  await settle();
+  d.write('\x1b[1;3B'); // Alt-Down as terminals send it: Esc, then Down
+  assert.deepEqual(seen.slice(10), ['escape', 'down']);
+  await settle();
+  d.write('\x1b\x1b[B'); // two quick Esc presses, then Down: back once (never twice by accident), then move
+  assert.deepEqual(seen.slice(12), ['escape', 'down']);
+});
+
+it('a flow of screens takes the keyboard once; Ctrl-C between two screens still ends it, other keys are dropped', async () => {
+  const term = fakeTTY();
+  let toggles = 0;
+  const set = term.input.setRawMode;
+  term.input.setRawMode = (flag) => {
+    toggles += 1;
+    return set(flag);
+  };
+  let release;
+  const gate = new Promise((r) => {
+    release = r;
+  });
+  let secondDone = false;
+  const run = term.io.withRaw(async () => {
+    await select(term.io, { title: ' One', items });
+    await gate; // no screen is open here
+    const second = await select(term.io, { title: ' Two', items });
+    secondDone = true;
+    return second;
+  });
+  await press(term, 'enter'); // done with the first screen
+  term.input.write('\r'); // typed between the screens: for nobody
+  term.input.write('\x03'); // Ctrl-C between the screens: for the whole run
+  release();
+  await assert.rejects(run, Cancelled);
+  assert.equal(secondDone, false, 'the Enter typed between the screens did not press anything');
+  assert.equal(toggles, 2, 'raw mode is switched on once and off once for the whole flow');
+  assert.equal(term.input.rawMode, false);
+});
+
+it('Backspace goes back like Esc, except in the first screen, and deletes a character while typing', async () => {
+  let term = fakeTTY();
+  let p = select(term.io, { title: ' Pick', items });
+  await press(term, 'backspace');
+  assert.equal(await p, null, 'a list');
+
+  term = fakeTTY();
+  p = select(term.io, { title: ' Agent', items, backspace: false }); // the first screen: Backspace would end the run by accident
+  await press(term, 'backspace');
+  await press(term, 'enter');
+  assert.equal(await p, 'a', 'the first screen ignores it');
+
+  term = fakeTTY();
+  p = form(term.io, { rows: formRows });
+  await press(term, 'down', 'down', 'enter'); // edit the text row
+  await press(term, 'ab', 'backspace'); // deletes the "b", does not leave
+  assert.match(term.frame(), /Args\s+\[a_\]/);
+  await press(term, 'enter'); // done typing
+  await press(term, 'backspace'); // not typing: back
+  assert.equal((await p).action, 'back');
+});
+
+it('in a short window, the focused row and the key hints stay in view', async () => {
+  const term = fakeTTY({ columns: 100, rows: 10 });
+  const many = Array.from({ length: 40 }, (_, i) => ({ value: i, label: `Item ${i + 1}`, detail: 'detail' }));
+  const p = select(term.io, { title: ' Pick', items: many, startIndex: 35 });
+  await press(term);
+  assert.match(term.frame(), /> Item 36/, 'the focused row is in view');
+  assert.match(term.frame(), /Enter select/, 'the hints are in view');
+  assert.match(term.frame(), /more/, 'and it says that the list continues');
+  assert.ok(strip(term.frame()).split('\n').length <= 10, 'nothing is written below the last row');
+  await press(term, 'up', 'up', 'enter');
+  assert.equal(await p, 33);
+});
+
+it('folder browser: a folder that takes its time shows "reading…" and the keys keep working', async () => {
+  const t = makeTree();
+  const fsp = fs.promises;
+  const real = fsp.readdir;
+  fsp.readdir = (...args) => new Promise((resolve, reject) => setTimeout(() => real(...args).then(resolve, reject), 120));
+  try {
+    const term = fakeTTY({ columns: 160 });
+    const p = browser(term, { root: t.root });
+    await press(term);
+    assert.match(term.frame(), /reading…/, 'said at once, instead of a frozen screen');
+    await new Promise((r) => setTimeout(r, 200));
+    assert.match(term.frame(), /> \.\.\//);
+    assert.match(term.frame(), /\.ssh/, 'the listing is there once it is in');
+
+    // Into a folder and straight back out, before the first listing arrives:
+    // the older listing is dropped, the folder shown is the one navigated to last.
+    await press(term, 'down', 'down', 'down', 'enter', 'backspace');
+    await new Promise((r) => setTimeout(r, 400));
+    assert.match(term.frame(), /\.ssh/, 'back in the starting folder, not inside the one entered');
+    assert.match(term.frame(), /^ > beta/m, 'and on the folder just left');
+    await press(term, 'escape');
+    assert.equal((await p).action, 'back');
+  } finally {
+    fsp.readdir = real;
+    cleanup(t.root);
+  }
+});
+
 // ------------------------------------------------------------ whole flows --
 
 it('settings: secret files are hidden by default and can be reviewed one by one', async () => {
@@ -401,6 +518,7 @@ it('settings: secret files are hidden by default and can be reviewed one by one'
     await press(term);
     await press(term, 'enter'); // Claude Code
     await press(term, 'down', 'down', 'space', ...DONE_FROM_ALPHA); // mark alpha, done
+    await scanned(term); // the folders are read in the background
 
     await press(term);
     assert.match(term.frame(), /Hide secret files\s+\[x\] yes — 1 hidden/, 'on by default; the template is not counted');
@@ -438,6 +556,7 @@ it('settings: a file kept with --keep starts visible in the review and can be hi
     await press(term);
     await press(term, 'enter'); // Claude Code
     await press(term, 'down', 'down', 'space', ...DONE_FROM_ALPHA);
+    await scanned(term);
 
     await press(term);
     assert.match(term.frame(), /Hide secret files\s+\[x\] yes — 1 hidden/, 'only .env.production matches a hiding rule');
@@ -474,10 +593,12 @@ it('Esc goes back one step on every screen, keeps what was chosen, and quits fro
     await press(term);
     await press(term, '2'); // the number picks Kimi Code directly
     await press(term, 'down', 'down', 'space', ...DONE_FROM_ALPHA);
+    await scanned(term);
     await press(term, 'escape');
     assert.match(term.frame(), /Select folders/);
     assert.match(term.frame(), /Marked \(1\)/, 'the marks are still there');
     await press(term, ...DONE_FROM_ALPHA); // the cursor starts on the marked folder
+    await scanned(term);
     await press(term, 'down', 'down', 'down', 'enter'); // open the review of hidden files
     await press(term, 'escape');
     assert.match(term.frame(), /Review, then start/);
@@ -500,16 +621,24 @@ it('backing out of any menu with Ctrl-C cancels cleanly (exit 130), it never cra
   try {
     // Keys that lead to the menu, then the key that leaves it.
     const runs = [
-      { name: 'the agent picker', lead: [], out: ['escape'] },
-      { name: 'the folder browser', lead: ['enter'], out: ['ctrl-c'] },
-      { name: 'the settings', lead: ['enter', 'down', 'down', 'space', ...DONE_FROM_ALPHA], out: ['ctrl-c'] }, // mark alpha, leave the browser
-      { name: 'the review of hidden files', lead: ['enter', 'down', 'down', 'space', ...DONE_FROM_ALPHA, 'down', 'down', 'down', 'enter'], out: ['ctrl-c'] },
+      { name: 'the agent picker', lead: async () => {}, out: ['escape'] },
+      { name: 'the folder browser', lead: (term) => press(term, 'enter'), out: ['ctrl-c'] },
+      { name: 'the settings', lead: (term) => press(term, 'enter', 'down', 'down', 'space', ...DONE_FROM_ALPHA), out: ['ctrl-c'] }, // mark alpha, leave the browser
+      {
+        name: 'the review of hidden files',
+        lead: async (term) => {
+          await press(term, 'enter', 'down', 'down', 'space', ...DONE_FROM_ALPHA);
+          await scanned(term); // the row of the review is there once the folders are read
+          await press(term, 'down', 'down', 'down', 'enter');
+        },
+        out: ['ctrl-c'],
+      },
     ];
     for (const { name, lead, out } of runs) {
       const term = fakeTTY({ columns: 160 });
       const done = main(['--dry-run'], { io: term.io });
       await press(term);
-      await press(term, ...lead);
+      await lead(term);
       await press(term, ...out);
       const text = strip(term.frames().join('\n'));
       assert.equal(await done, 130, `leaving ${name}`);
@@ -554,12 +683,14 @@ it('the first screen offers the last run as it was; Enter on the settings is all
     await press(term);
     assert.match(term.frame(), /> Same as last time\s+Kimi Code/, 'first row, selected');
     await press(term, 'enter');
+    await scanned(term);
     await press(term);
     assert.match(term.frame(), /Review, then start/, 'no folder browser: the folders come from the last run');
     assert.doesNotMatch(term.frame(), /Select folders/);
     await press(term, 'escape');
     assert.match(term.frame(), /Marked \(2\)/, 'going back shows the two folders, still marked');
     await press(term, ...DONE_FROM_ALPHA); // the cursor starts on alpha, the first marked folder
+    await scanned(term);
     await press(term, 'down', 'down', 'down', 'down', 'down', 'enter'); // Start Kimi Code
     assert.equal(await done, 0);
     const out = strip(term.text);
@@ -588,6 +719,7 @@ it('Hide rules: write a rule in the menu, see what it does, use it for this run'
     await press(term);
     await press(term, 'enter'); // Claude Code
     await press(term, 'down', 'down', 'space', ...DONE_FROM_ALPHA);
+    await scanned(term);
     await press(term, 'down', 'down', 'enter'); // "Hide rules" (Network, Resources, then the rules button)
     await press(term);
     const empty = strip(term.frame());
@@ -603,7 +735,7 @@ it('Hide rules: write a rule in the menu, see what it does, use it for this run'
     assert.match(term.frame(), /db\.backup/, 'the file the rule would hide');
     assert.doesNotMatch(term.frame(), /keep\.backup\.log/, 'and only that one');
     await press(term, 'enter'); // Use it for this run
-
+    await scanned(term); // the folders are read again, with the rule
     await press(term);
     const listed = strip(term.frame());
     assert.match(listed, /From config\.json, for every run\s*\n\s*none/);
@@ -635,6 +767,7 @@ it('Hide rules: a regular expression saved for every run lands in config.json an
     await press(term);
     await press(term, 'enter');
     await press(term, 'down', 'down', 'space', ...DONE_FROM_ALPHA);
+    await scanned(term);
     await press(term, 'down', 'down', 'enter'); // Hide rules
     await press(term, 'enter', 'enter'); // Add a rule, Hide files
     await press(term, 'down', 'down', 'enter'); // By regular expression
@@ -642,7 +775,7 @@ it('Hide rules: a regular expression saved for every run lands in config.json an
     await press(term);
     assert.match(term.frame(), /Would hide 1 file:/);
     await press(term, 'down', 'enter'); // Save it for every run
-    await press(term);
+    await scanned(term);
     assert.match(strip(term.frame()), /re:\^deploy\/\s+hides 1 file/);
     const saved = JSON.parse(fs.readFileSync(path.join(STATE_DIR, '..', 'config.json'), 'utf8'));
     assert.deepEqual(saved.maskPatterns, ['re:^deploy/'], 'written where every run reads it');
@@ -651,7 +784,7 @@ it('Hide rules: a regular expression saved for every run lands in config.json an
     await press(term, 'down', 'enter'); // Remove a rule
     await press(term, 'enter'); // the one rule
     await press(term, 'enter'); // Yes, remove it
-    await press(term);
+    await scanned(term);
     assert.match(strip(term.frame()), /From config\.json, for every run\s*\n\s*none/);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(STATE_DIR, '..', 'config.json'), 'utf8')).maskPatterns, []);
     await press(term, 'down', 'enter'); // Back
@@ -689,6 +822,7 @@ it('Save as my defaults writes the agent, network and limits to config.json', as
     await press(term);
     await press(term, 'enter');
     await press(term, 'down', 'down', 'space', ...DONE_FROM_ALPHA);
+    await scanned(term);
     await press(term, 'right', 'right'); // network → offline
     await press(term, 'down', 'down', 'down', 'down', 'down', 'down', 'down', 'enter'); // Save as my defaults
     await press(term);
@@ -723,6 +857,7 @@ it('the whole interactive flow: agent → folders → settings → session (--dr
     await press(term, 'down', 'down', 'space'); // alpha (after "../" and ".ssh")
     assert.match(term.frame(), /Marked \(1\)/);
     await press(term, ...DONE_FROM_ALPHA);
+    await scanned(term);
 
     await press(term);
     assert.match(term.frame(), /Review, then start/);
